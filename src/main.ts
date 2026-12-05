@@ -132,25 +132,17 @@ async function getRootBlocks(): Promise<BlockEntity[]> {
   }
 
   // Journals home: no current page, act on the journals rendered so far.
-  const uuids = collectVisibleRootBlockUuids();
-  if (uuids.length > 0) {
-    const blocks = await Promise.all(
-      uuids.map((uuid) =>
-        logseq.Editor.getBlock(uuid, { includeChildren: true }),
-      ),
-    );
-    const valid = blocks.filter((b): b is BlockEntity => !!b);
-    if (valid.length > 0) return valid;
-  }
-
-  return [];
+  const blocks = await Promise.all(
+    collectVisibleRootBlockUuids().map((uuid) =>
+      logseq.Editor.getBlock(uuid, { includeChildren: true }),
+    ),
+  );
+  return blocks.filter((b): b is BlockEntity => !!b);
 }
 
 async function setBlocksVisibility(level: number): Promise<void> {
   try {
     const roots = await getRootBlocks();
-    if (!roots || roots.length === 0) return;
-
     const collapseDepth = level - 1;
 
     await Promise.all(
