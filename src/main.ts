@@ -2,7 +2,8 @@ import "@logseq/libs";
 import type { BlockEntity, PageEntity } from "@logseq/libs/dist/LSPlugin";
 
 function main() {
-  const modifier = (logseq.settings?.modifier as string) ?? "alt";
+  // A cleared field gives "" and would bind "+1": fall back to the default.
+  const modifier = (logseq.settings?.modifier as string)?.trim() || "alt";
 
   for (let level = 1; level <= 8; level++) {
     const label =
