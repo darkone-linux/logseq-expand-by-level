@@ -20,7 +20,7 @@ function main() {
           mode: "global",
         },
       },
-      () => setBlocksVisibility(level),
+      () => onShortcut(level),
     );
   }
 
@@ -45,46 +45,34 @@ function main() {
   ]);
 }
 
-async function processBlock(
-  block: BlockEntity,
-  depth: number,
-  collapseDepth: number,
-): Promise<void> {
-  // Leaves cannot be collapsed: no call needed.
-  if (!block.uuid || !block.children?.length) return;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const collapse = depth >= collapseDepth;
-  try {
-    await logseq.Editor.setBlockCollapsed(block.uuid, collapse);
-  } catch (e) {
-    console.error("[expand-by-level] setBlockCollapsed error:", e);
-    return;
+// Logseq only collapses a block that is rendered (it reads its DOM element), and a
+// child renders a frame after its parent expands: wait for it. The plugin iframe
+// cannot read Logseq's DOM once installed (cross-origin), so ask the host.
+// shortcut: gives up after 1 s, so blocks Logseq does not render (far down a very long page) keep their state.
+async function waitRendered(uuids: string[]): Promise<void> {
+  let missing = uuids;
+  for (let i = 0; i < 20 && missing.length > 0; i++) {
+    if (i > 0) await sleep(50);
+    const shown = await Promise.all(
+      missing.map((uuid) => logseq.UI.queryElementById(`ls-block-${uuid}`)),
+    );
+    missing = missing.filter((_, j) => !shown[j]);
   }
+}
 
-  // Descendants of a collapsed block are hidden: they keep their own state.
-  if (collapse) return;
-
-  const promises: Promise<void>[] = [];
-  for (const child of block.children) {
-    if (Array.isArray(child)) {
-      if (child[0] === "uuid" && child[1]) {
-        const fetched = await logseq.Editor.getBlock(child[1] as string, {
-          includeChildren: true,
-        });
-        if (fetched)
-          promises.push(processBlock(fetched, depth + 1, collapseDepth));
-      }
-    } else if (
-      child &&
-      typeof child === "object" &&
-      (child as BlockEntity).uuid
-    ) {
-      promises.push(
-        processBlock(child as BlockEntity, depth + 1, collapseDepth),
-      );
-    }
-  }
-  await Promise.all(promises);
+async function childrenOf(blocks: BlockEntity[]): Promise<BlockEntity[]> {
+  const children = await Promise.all(
+    blocks
+      .flatMap((b) => b.children ?? [])
+      .map((child) =>
+        Array.isArray(child)
+          ? logseq.Editor.getBlock(child[1], { includeChildren: true })
+          : child,
+      ),
+  );
+  return children.filter((b): b is BlockEntity => !!b?.uuid);
 }
 
 function isPage(entity: PageEntity | BlockEntity): entity is PageEntity {
@@ -140,14 +128,38 @@ async function getRootBlocks(): Promise<BlockEntity[]> {
   return blocks.filter((b): b is BlockEntity => !!b);
 }
 
+// One run at a time, else fast key presses interleave their calls; a press that
+// a newer one overtook while waiting is skipped.
+let queue = Promise.resolve();
+let latest = 0;
+function onShortcut(level: number): void {
+  const ticket = ++latest;
+  queue = queue.then(() =>
+    ticket === latest ? setBlocksVisibility(level) : undefined,
+  );
+}
+
 async function setBlocksVisibility(level: number): Promise<void> {
   try {
-    const roots = await getRootBlocks();
     const collapseDepth = level - 1;
-
-    await Promise.all(
-      roots.map((block) => processBlock(block, 0, collapseDepth)),
-    );
+    // Level by level: a block is collapsed only once every ancestor is expanded and rendered.
+    let blocks = await getRootBlocks();
+    for (let depth = 0; blocks.length > 0; depth++) {
+      // Leaves cannot be collapsed: no call needed.
+      const parents = blocks.filter((b) => b.children?.length);
+      const collapse = depth >= collapseDepth;
+      if (collapse) await waitRendered(parents.map((b) => b.uuid));
+      await Promise.all(
+        parents.map((b) =>
+          logseq.Editor.setBlockCollapsed(b.uuid, collapse).catch((e) =>
+            console.error("[expand-by-level] setBlockCollapsed error:", e),
+          ),
+        ),
+      );
+      // Descendants of a collapsed block are hidden: they keep their own state.
+      if (collapse) break;
+      blocks = await childrenOf(parents);
+    }
   } catch (e) {
     console.error("[expand-by-level] Error:", e);
   }
