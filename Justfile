@@ -48,6 +48,5 @@ release level:
 	npx tsc --noEmit
 	npm run build
 	just bump {{level}}
-	git push
-	git push origin "v$NEW"
+	git push --atomic origin main "v$NEW"
 	echo "Pushed v$NEW — publish.yml builds the GitHub release."
