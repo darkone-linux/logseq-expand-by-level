@@ -119,18 +119,18 @@ function collectVisibleRootBlockUuids(): string[] {
 async function getRootBlocks(): Promise<BlockEntity[]> {
   const current = await logseq.Editor.getCurrentPage();
 
+  // No DOM fallback here: on an empty page the DOM only holds linked references from other pages.
   if (current) {
     if (isPage(current)) {
-      const tree = await logseq.Editor.getPageBlocksTree(current.name);
-      if (tree && tree.length > 0) return tree;
-    } else if (current.uuid) {
-      const block = await logseq.Editor.getBlock(current.uuid, {
-        includeChildren: true,
-      });
-      if (block) return [block];
+      return (await logseq.Editor.getPageBlocksTree(current.name)) ?? [];
     }
+    const block = await logseq.Editor.getBlock(current.uuid, {
+      includeChildren: true,
+    });
+    return block ? [block] : [];
   }
 
+  // Journals home: no current page, act on the journals rendered so far.
   const uuids = collectVisibleRootBlockUuids();
   if (uuids.length > 0) {
     const blocks = await Promise.all(
