@@ -44,6 +44,7 @@ release level:
 	# The release notes are hand-written: refuse to tag a version without them.
 	grep -q "^## $NEW " CHANGELOG.md || { echo "CHANGELOG.md has no '## $NEW (date)' entry — write and commit it first." >&2; exit 1; }
 	# Same build as publish.yml: a red workflow after the push means a tag without a release.
+	npm ci
 	npx tsc --noEmit
 	npm run build
 	just bump {{level}}
