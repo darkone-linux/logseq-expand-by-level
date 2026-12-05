@@ -22,12 +22,14 @@ Press `Alt+1` to collapse everything. `Alt+2` to open the top level one step. `A
 | `Alt+7`   | Expand to depth 6, collapse deeper      |
 | `Alt+8`   | Expand to depth 7, collapse deeper      |
 
-Both the top-row digits and the **numpad** work. Shortcuts also fire when **zoomed into a block** — the level then applies to that subtree.
+Both the top-row digits and the **numpad** work. Shortcuts also fire when **zoomed into a block**: the zoomed block's children are then the top level, so `Alt+1` collapses them all.
 
 ## Tips
 
 - **Stick to `Alt`** as your modifier. It's ergonomic (single-hand), reliable across the app, and plays well with both the digit row and the numpad. `Alt+Shift` looks tempting but is unstable on the numpad and inside zoomed blocks in some Logseq builds.
-- **Journals home page.** That page loads journals as you scroll: the shortcut applies to the journals already shown, up to the 30 most recent. To act on an older journal, open its page (click its title).
+- **Journals home page.** That page loads journals as you scroll: the shortcut applies to the journals shown, up to the 30 most recent, including those that appear as the page gets shorter. To act on an older journal, open its page (click its title).
+- **Long pages.** Logseq renders a long page as you scroll, and only lets a rendered block be collapsed: blocks further down are collapsed as they come into view, for 10 s after the shortcut. Scrolled to later, they may need another press.
+- **Linked references.** When a block shows a stale collapsed state left from another view, the plugin resets these per-view states, which also reopens blocks collapsed in linked references.
 - **Any page, any zoom level.** Regular pages and zoomed blocks respond to the shortcut. The right sidebar is left untouched.
 
 ## Configuration

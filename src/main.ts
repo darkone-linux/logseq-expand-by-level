@@ -24,6 +24,16 @@ function main() {
     );
   }
 
+  // A new page: stop working on the previous one.
+  logseq.App.onRouteChanged(({ path }) => {
+    latest++;
+    mask(null);
+    zoomed = ZOOM_PATH.test(path);
+  });
+  logseq.Editor.getCurrentPage().then((current) => {
+    zoomed = !!current && !isPage(current);
+  });
+
   logseq.onSettingsChanged(() => {
     logseq.UI.showMsg(
       "Please disable/re-enable the plugin for new keybindings to take effect.",
@@ -47,32 +57,196 @@ function main() {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// Logseq only collapses a block that is rendered (it reads its DOM element), and a
-// child renders a frame after its parent expands: wait for it. The plugin iframe
-// cannot read Logseq's DOM once installed (cross-origin), so ask the host.
-// shortcut: gives up after 1 s, so blocks Logseq does not render (far down a very long page) keep their state.
-async function waitRendered(uuids: string[]): Promise<void> {
-  let missing = uuids;
-  for (let i = 0; i < 20 && missing.length > 0; i++) {
-    if (i > 0) await sleep(50);
-    const shown = await Promise.all(
-      missing.map((uuid) => logseq.UI.queryElementById(`ls-block-${uuid}`)),
+// A block with children, as the outline stands now.
+type Parent = {
+  uuid: string;
+  depth: number;
+  parent?: Parent;
+  collapsed: boolean;
+};
+
+// Children may come as ["uuid", id] references instead of blocks.
+async function childrenOf(block?: BlockEntity | null): Promise<BlockEntity[]> {
+  const children = await Promise.all(
+    (block?.children ?? []).map((child) =>
+      Array.isArray(child)
+        ? logseq.Editor.getBlock(child[1], { includeChildren: true })
+        : child,
+    ),
+  );
+  return children.filter((b): b is BlockEntity => !!b?.uuid);
+}
+
+async function collectParents(
+  blocks: BlockEntity[],
+  depth = 0,
+  parent?: Parent,
+  out: Parent[] = [],
+): Promise<Parent[]> {
+  for (const block of blocks) {
+    if (!block.children?.length) continue; // leaves cannot be collapsed
+    const node: Parent = {
+      uuid: block.uuid,
+      depth,
+      parent,
+      collapsed: !!block["collapsed?"],
+    };
+    out.push(node);
+    await collectParents(await childrenOf(block), depth + 1, node, out);
+  }
+  return out;
+}
+
+function isShown(node: Parent): boolean {
+  for (let p = node.parent; p; p = p.parent) if (p.collapsed) return false;
+  return true;
+}
+
+// Logseq shows a block collapsed or not from a per-view state when it has one,
+// else from the block itself. Its API updates that state only for the view of the
+// last edited block. A state another view keeps for a block of this run is stale,
+// or turns stale once the run changes the block, and wins over it there (the
+// journals home after editing a page). Drop them all then: every view shows the
+// blocks as they are.
+// The store cannot address one view (its keys are numbers), hence all of them:
+// collapse states kept only by a view (linked references) reset too.
+async function dropStaleViewStates(parents: Parent[]): Promise<void> {
+  const repo = (await logseq.App.getCurrentGraph())?.url;
+  if (!repo) return;
+  const path = ["ui/collapsed-blocks", `@${repo}`];
+  const [views, edited] = await Promise.all([
+    logseq.App.getStateFromStore<Record<string, Record<string, boolean>>>(path),
+    logseq.App.getStateFromStore<number>("editor/container-id"),
+  ]);
+  const stale = parents.some((n) =>
+    Object.entries(views ?? {}).some(
+      ([view, states]) =>
+        n.uuid in states &&
+        (view !== String(edited) || states[n.uuid] !== n.collapsed),
+    ),
+  );
+  if (stale) await logseq.App.setStateFromStore(path, {});
+}
+
+// What the runs asked for each block. Logseq answers before it applies a change,
+// and applies an expand only once it has loaded the block: at times after a later
+// collapse, which it then undoes.
+const asked = new Map<string, boolean>();
+
+// Wait (up to 2 s) until the blocks show what was asked, re-reading them: else the
+// late changes of a previous run overwrite this one's, or pop up once unmasked.
+async function waitApplied(
+  nodes: Parent[],
+  read: () => Promise<Parent[]>,
+): Promise<Parent[]> {
+  const late = () =>
+    nodes.some((n) => asked.has(n.uuid) && asked.get(n.uuid) !== n.collapsed);
+  for (let i = 0; i < 20 && late(); i++) {
+    await sleep(100);
+    nodes = await read();
+  }
+  for (const n of nodes) asked.delete(n.uuid);
+  return nodes;
+}
+
+// Top first, in steps of 1, 2, 4 then 8: the first changes reach the screen soon,
+// the next ones go faster in bulk, and few wait in Logseq's queue when the next
+// shortcut comes. Stops when superseded.
+async function setCollapsed(
+  nodes: Parent[],
+  collapsed: boolean,
+  ticket: number,
+): Promise<void> {
+  for (
+    let i = 0, size = 1;
+    i < nodes.length;
+    i += size, size = Math.min(size * 2, 8)
+  ) {
+    if (ticket !== latest) return;
+    await Promise.all(
+      nodes.slice(i, i + size).map((n) => {
+        n.collapsed = collapsed;
+        asked.set(n.uuid, collapsed);
+        return logseq.Editor.setBlockCollapsed(n.uuid, collapsed).catch((e) =>
+          console.error("[expand-by-level] setBlockCollapsed error:", e),
+        );
+      }),
     );
-    missing = missing.filter((_, j) => !shown[j]);
   }
 }
 
-async function childrenOf(blocks: BlockEntity[]): Promise<BlockEntity[]> {
-  const children = await Promise.all(
-    blocks
-      .flatMap((b) => b.children ?? [])
-      .map((child) =>
-        Array.isArray(child)
-          ? logseq.Editor.getBlock(child[1], { includeChildren: true })
-          : child,
-      ),
-  );
-  return children.filter((b): b is BlockEntity => !!b?.uuid);
+// While a run works, hide what lies deeper than the target level: Logseq applies
+// each change with a delay on big pages, and blocks it expands or renders late
+// must not show more levels than asked meanwhile. Afterwards, only the children of
+// the blocks still to collapse stay hidden, so the user can expand any other.
+function mask(selector: string | null): void {
+  logseq.provideStyle({
+    key: "expand-by-level-mask",
+    // Not "": an empty style is ignored and would keep the previous mask.
+    style: selector ? `${selector} { display: none !important; }` : "/* off */",
+  });
+}
+
+// Zoomed into a block, its children are the top level but sit in its container.
+const ZOOM_PATH =
+  /^\/page\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+let zoomed = false;
+
+const levelMask = (level: number) =>
+  `#main-content-container ${".block-children-container ".repeat(level + (zoomed ? 1 : 0)).trim()}`;
+
+const blocksMask = (nodes: Parent[]) =>
+  nodes
+    .map(
+      (n) =>
+        `#main-content-container .ls-block[blockid="${n.uuid}"] > .block-children-container`,
+    )
+    .join(", ") || null;
+
+type Wait = {
+  patience: number;
+  every: number;
+  max?: number;
+  maskTargets?: boolean;
+};
+
+// Logseq only collapses a block it has rendered (it reads its DOM element), and it
+// renders blocks late: as they scroll into view, or a while after a big expand.
+// Collapse the blocks at the target depth as they render; deeper ones get hidden
+// with them. Check every `every` ms; stop once none is left, the run is
+// superseded, nothing new renders for `patience` ms, or after `max` ms.
+// The plugin iframe cannot read Logseq's DOM once installed (cross-origin): ask the host.
+// shortcut: a block scrolled to after the watch ends keeps its state, press the shortcut again.
+async function collapseShown(
+  parents: Parent[],
+  collapseDepth: number,
+  ticket: number,
+  { patience, every, max = Infinity, maskTargets = false }: Wait,
+): Promise<void> {
+  const end = Date.now() + max;
+  let idleSince = Date.now();
+  let masked = -1;
+  while (ticket === latest && Date.now() < end) {
+    const targets = parents.filter(
+      (n) => !n.collapsed && n.depth === collapseDepth && isShown(n),
+    );
+    if (maskTargets && targets.length !== masked) {
+      mask(blocksMask(targets));
+      masked = targets.length;
+    }
+    if (targets.length === 0) return;
+    const rendered = await Promise.all(
+      targets.map((n) => logseq.UI.queryElementById(`ls-block-${n.uuid}`)),
+    );
+    const ready = targets.filter((_, i) => rendered[i]);
+    if (ready.length === 0) {
+      if (Date.now() - idleSince > patience) return;
+      await sleep(every);
+      continue;
+    }
+    await setCollapsed(ready, true, ticket);
+    idleSince = Date.now();
+  }
 }
 
 function isPage(entity: PageEntity | BlockEntity): entity is PageEntity {
@@ -87,10 +261,11 @@ async function getRootBlocks(): Promise<BlockEntity[]> {
     if (isPage(current)) {
       return (await logseq.Editor.getPageBlocksTree(current.name)) ?? [];
     }
-    const block = await logseq.Editor.getBlock(current.uuid, {
-      includeChildren: true,
-    });
-    return block ? [block] : [];
+    // Zoomed into a block: its children are the top level. Collapsing the zoomed
+    // block itself through the API breaks Logseq's zoom view.
+    return childrenOf(
+      await logseq.Editor.getBlock(current.uuid, { includeChildren: true }),
+    );
   }
 
   // Journals home: no current page, act on the journals it renders.
@@ -120,34 +295,69 @@ let queue = Promise.resolve();
 let latest = 0;
 function onShortcut(level: number): void {
   const ticket = ++latest;
+  mask(levelMask(level));
   queue = queue.then(() =>
-    ticket === latest ? setBlocksVisibility(level) : undefined,
+    ticket === latest ? setBlocksVisibility(level, ticket) : undefined,
   );
 }
 
-async function setBlocksVisibility(level: number): Promise<void> {
+async function setBlocksVisibility(
+  level: number,
+  ticket: number,
+): Promise<void> {
   try {
     const collapseDepth = level - 1;
-    // Level by level: a block is collapsed only once every ancestor is expanded and rendered.
-    let blocks = await getRootBlocks();
-    for (let depth = 0; blocks.length > 0; depth++) {
-      // Leaves cannot be collapsed: no call needed.
-      const parents = blocks.filter((b) => b.children?.length);
-      const collapse = depth >= collapseDepth;
-      if (collapse) await waitRendered(parents.map((b) => b.uuid));
-      await Promise.all(
-        parents.map((b) =>
-          logseq.Editor.setBlockCollapsed(b.uuid, collapse).catch((e) =>
-            console.error("[expand-by-level] setBlockCollapsed error:", e),
-          ),
-        ),
+    const current = await logseq.Editor.getCurrentPage();
+    const home = !current;
+    // The press masked for the view it knew: correct it if this is a zoom.
+    zoomed = !!current && !isPage(current);
+    if (ticket === latest) mask(levelMask(level));
+    const seen = new Set<string>();
+    const read = async (ids: Set<string>) =>
+      collectParents((await getRootBlocks()).filter((b) => ids.has(b.uuid)));
+    // The journals home renders more journals as the page gets shorter: handle
+    // them too, until a pass brings no new one.
+    do {
+      const roots = (await getRootBlocks()).filter((b) => !seen.has(b.uuid));
+      if (roots.length === 0) break;
+      const ids = new Set(roots.map((b) => b.uuid));
+      ids.forEach((uuid) => seen.add(uuid));
+      const batch = await waitApplied(await collectParents(roots), () =>
+        read(ids),
       );
-      // Descendants of a collapsed block are hidden: they keep their own state.
-      if (collapse) break;
-      blocks = await childrenOf(parents);
-    }
+      await dropStaleViewStates(batch);
+      await collapseShown(batch, collapseDepth, ticket, {
+        patience: 150,
+        every: 50,
+      });
+      // Expanding does not need the block rendered.
+      await setCollapsed(
+        batch.filter((n) => n.collapsed && n.depth < collapseDepth),
+        false,
+        ticket,
+      );
+      // The expand shows blocks left expanded under a collapsed one: collapse those
+      // on screen (the watch below takes the rest, under a narrower mask).
+      await collapseShown(batch, collapseDepth, ticket, {
+        patience: 1000,
+        every: 50,
+        max: 2000,
+      });
+    } while (home && ticket === latest);
+    if (ticket !== latest) return;
+    // Unmask once Logseq has applied the changes, not when it has answered.
+    const parents = await waitApplied(await read(seen), () => read(seen));
+    // Below the screen, blocks render as the user scrolls: keep collapsing them
+    // until the next shortcut or navigation, or 10 s without scrolling.
+    await collapseShown(parents, collapseDepth, ticket, {
+      patience: 10_000,
+      every: 100,
+      maskTargets: true,
+    });
+    if (ticket === latest) mask(null);
   } catch (e) {
     console.error("[expand-by-level] Error:", e);
+    if (ticket === latest) mask(null);
   }
 }
 
