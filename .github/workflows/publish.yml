@@ -20,7 +20,6 @@ jobs:
         with:
           node-version: '22'
       - name: Build
-        id: build
         run: |
           npm ci
           npm run build
@@ -28,7 +27,6 @@ jobs:
           cp README.md package.json icon.png demo.gif ${{ env.PLUGIN_NAME }}
           mv dist ${{ env.PLUGIN_NAME }}
           zip -r ${{ env.PLUGIN_NAME }}.zip ${{ env.PLUGIN_NAME }}
-          echo "tag_name=$(git tag --sort version:refname | tail -n 1)" >> $GITHUB_OUTPUT
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
