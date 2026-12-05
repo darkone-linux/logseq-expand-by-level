@@ -29,3 +29,21 @@ bump type="patch":
 	git commit -m "Release v$NEW"
 	git tag "v$NEW"
 	echo "Done — run: git push && git push --tags"
+
+# Typecheck, build, bump, push branch and tag; publish.yml builds the GitHub release: just release <patch|minor|major>
+release level:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	case "{{level}}" in patch|minor|major) ;; *) echo "usage: just release <patch|minor|major>" >&2; exit 1 ;; esac
+	[ "$(git branch --show-current)" = main ] || { echo "Not on main." >&2; exit 1; }
+	[ -z "$(git status --porcelain)" ] || { echo "Working tree not clean." >&2; exit 1; }
+	NEW=$(node -p "const [a,b,c]=require('./package.json').version.split('.').map(Number); ({patch:[a,b,c+1],minor:[a,b+1,0],major:[a+1,0,0]})['{{level}}'].join('.')")
+	# The release notes are hand-written: refuse to tag a version without them.
+	grep -q "^## $NEW " CHANGELOG.md || { echo "CHANGELOG.md has no '## $NEW (date)' entry — write and commit it first." >&2; exit 1; }
+	# Same build as publish.yml: a red workflow after the push means a tag without a release.
+	npx tsc --noEmit
+	npm run build
+	just bump {{level}}
+	git push
+	git push origin "v$NEW"
+	echo "Pushed v$NEW — publish.yml builds the GitHub release."
