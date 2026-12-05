@@ -11,7 +11,6 @@ export default defineConfig(({ mode }) => {
     plugins,
     build: {
       target: 'esnext',
-      minify: 'esbuild',
     },
   }
 })
