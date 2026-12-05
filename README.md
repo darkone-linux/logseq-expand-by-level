@@ -71,8 +71,6 @@ npm run build     # production build → dist/
 
 ## Publishing
 
-1. `just bump [patch|minor|major]` — bumps version, commits, tags
-2. `git push && git push --tags`
-3. Create a GitHub Release from the tag
-4. The [publish workflow](./.github/workflows/publish.yml) attaches the zip
-5. Submit a PR to [logseq/marketplace](https://github.com/logseq/marketplace)
+1. `just release <patch|minor|major>` — checks `main` is clean and up to date, typechecks, builds, bumps the version, writes the CHANGELOG entry, commits, tags and pushes
+2. The [publish workflow](./.github/workflows/publish.yml) creates the GitHub Release with the zip
+3. Submit a PR to [logseq/marketplace](https://github.com/logseq/marketplace)
