@@ -37,6 +37,9 @@ release level:
 	case "{{level}}" in patch|minor|major) ;; *) echo "usage: just release <patch|minor|major>" >&2; exit 1 ;; esac
 	[ "$(git branch --show-current)" = main ] || { echo "Not on main." >&2; exit 1; }
 	[ -z "$(git status --porcelain)" ] || { echo "Working tree not clean." >&2; exit 1; }
+	# Behind origin, the push would be refused after bump already committed and tagged.
+	git fetch -q origin main
+	[ -z "$(git rev-list HEAD..origin/main)" ] || { echo "main is behind origin — pull first." >&2; exit 1; }
 	NEW=$(node -p "const [a,b,c]=require('./package.json').version.split('.').map(Number); ({patch:[a,b,c+1],minor:[a,b+1,0],major:[a+1,0,0]})['{{level}}'].join('.')")
 	# The release notes are hand-written: refuse to tag a version without them.
 	grep -q "^## $NEW " CHANGELOG.md || { echo "CHANGELOG.md has no '## $NEW (date)' entry — write and commit it first." >&2; exit 1; }
