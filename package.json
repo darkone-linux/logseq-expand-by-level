@@ -1,6 +1,6 @@
 {
   "name": "logseq-expand-by-level",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Collapse/expand all blocks by level with keyboard shortcuts",
   "main": "dist/index.html",
   "license": "AGPL-3.0-or-later",

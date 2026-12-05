@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.1 (2026-12-05)
+
+### Features
+
+- **release**: Add just release <patch|minor|major>
+- **release**: Generate the CHANGELOG entry with git-cliff
+
+### Fixes
+
+- **ci**: Build with npm ci from package-lock.json
+- **ci**: Ship LICENSE in the release zip
+- **release**: Refuse to release when main is behind origin
+- **release**: Install deps with npm ci like publish.yml
+- **release**: Push branch and tag atomically
+
 ## 1.0.0 (2026-05-26)
 
 ### Features
