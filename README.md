@@ -2,7 +2,7 @@
 
 **Collapse and expand every block on the current page to a chosen depth — instantly, with a single keystroke.**
 
-Press `Alt+1` to collapse everything. `Alt+2` to see only the top level. `Alt+5` to drill down five levels. One keystroke, the whole outline reshapes around you. Perfect for navigating long pages, reviewing journals, or focusing on the structure of a document.
+Press `Alt+1` to collapse everything. `Alt+2` to open the top level one step. `Alt+5` to drill down five levels. One keystroke, the whole outline reshapes around you. Perfect for navigating long pages, reviewing journals, or focusing on the structure of a document.
 
 ![Demo](./demo.gif)
 
@@ -14,7 +14,7 @@ Press `Alt+1` to collapse everything. `Alt+2` to see only the top level. `Alt+5`
 | Shortcut  | Effect                                  |
 | --------- | --------------------------------------- |
 | `Alt+1`   | Collapse all blocks                     |
-| `Alt+2`   | Show root blocks only                   |
+| `Alt+2`   | Expand to depth 1, collapse deeper      |
 | `Alt+3`   | Expand to depth 2, collapse deeper      |
 | `Alt+4`   | Expand to depth 3, collapse deeper      |
 | `Alt+5`   | Expand to depth 4, collapse deeper      |
@@ -28,7 +28,7 @@ Both the top-row digits and the **numpad** work. Shortcuts also fire when **zoom
 
 - **Stick to `Alt`** as your modifier. It's ergonomic (single-hand), reliable across the app, and plays well with both the digit row and the numpad. `Alt+Shift` looks tempting but is unstable on the numpad and inside zoomed blocks in some Logseq builds.
 - **Journals home page works differently.** That page lazy-loads journals as you scroll, so the plugin only acts on what's currently rendered in the DOM at the moment you press the shortcut. For deterministic behavior, open the day's journal page directly (click its title) — there the shortcut applies to the whole page.
-- **Any page, any zoom level.** Regular pages, zoomed blocks, and the sidebar all respond to the shortcut.
+- **Any page, any zoom level.** Regular pages and zoomed blocks respond to the shortcut. The right sidebar is left untouched.
 
 ## Configuration
 
@@ -37,9 +37,9 @@ Open **Settings → Plugins → Expand by Level** and edit the `modifier` field.
 | Value         | Combination                                  |
 | ------------- | -------------------------------------------- |
 | `alt`         | Alt — recommended                            |
+| `ctrl`        | Ctrl                                         |
 | `ctrl+alt`    | Ctrl+Alt                                     |
-| `ctrl+shift`  | Ctrl+Shift                                   |
-| `mod+shift`   | Cmd+Shift on macOS, Ctrl+Shift elsewhere     |
+| `mod`         | Cmd on macOS, Ctrl elsewhere                 |
 
 After changing the modifier, **disable then re-enable** the plugin for the new bindings to take effect.
 
