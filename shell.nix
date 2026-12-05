@@ -6,6 +6,7 @@ pkgs.mkShell {
     nodePackages.typescript
     nodePackages.typescript-language-server
     just
+    git-cliff
   ];
 
   shellHook = ''
