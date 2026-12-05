@@ -97,7 +97,7 @@ function collectVisibleRootBlockUuids(): string[] {
   );
   const all = Array.from(
     document.querySelectorAll<HTMLElement>(
-      ".ls-block[blockid], .ls-block[data-uuid], [blockid].ls-block, [data-refs-self]",
+      ".ls-block[blockid], .ls-block[data-uuid]",
     ),
   );
   const seen = new Set<string>();
@@ -108,10 +108,7 @@ function collectVisibleRootBlockUuids(): string[] {
       ".ls-block, [blockid], [data-uuid]",
     );
     if (parentBlock && parentBlock !== el) continue;
-    const uuid =
-      el.getAttribute("blockid") ??
-      el.getAttribute("data-uuid") ??
-      el.getAttribute("data-refs-self");
+    const uuid = el.getAttribute("blockid") ?? el.getAttribute("data-uuid");
     if (uuid && !seen.has(uuid)) {
       seen.add(uuid);
       roots.push(uuid);
