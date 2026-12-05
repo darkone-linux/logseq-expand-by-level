@@ -50,16 +50,19 @@ async function processBlock(
   depth: number,
   collapseDepth: number,
 ): Promise<void> {
-  if (!block.uuid) return;
+  // Leaves cannot be collapsed: no call needed.
+  if (!block.uuid || !block.children?.length) return;
 
+  const collapse = depth >= collapseDepth;
   try {
-    await logseq.Editor.setBlockCollapsed(block.uuid, depth >= collapseDepth);
+    await logseq.Editor.setBlockCollapsed(block.uuid, collapse);
   } catch (e) {
     console.error("[expand-by-level] setBlockCollapsed error:", e);
     return;
   }
 
-  if (!block.children || !Array.isArray(block.children)) return;
+  // Descendants of a collapsed block are hidden: they keep their own state.
+  if (collapse) return;
 
   const promises: Promise<void>[] = [];
   for (const child of block.children) {
