@@ -79,32 +79,6 @@ function isPage(entity: PageEntity | BlockEntity): entity is PageEntity {
   return typeof (entity as PageEntity).name === "string";
 }
 
-function collectVisibleRootBlockUuids(): string[] {
-  const sidebar = document.querySelector(
-    ".cp__right-sidebar, #right-sidebar, .sidebar-item-list",
-  );
-  const all = Array.from(
-    document.querySelectorAll<HTMLElement>(
-      ".ls-block[blockid], .ls-block[data-uuid]",
-    ),
-  );
-  const seen = new Set<string>();
-  const roots: string[] = [];
-  for (const el of all) {
-    if (sidebar && sidebar.contains(el)) continue;
-    const parentBlock = el.parentElement?.closest(
-      ".ls-block, [blockid], [data-uuid]",
-    );
-    if (parentBlock && parentBlock !== el) continue;
-    const uuid = el.getAttribute("blockid") ?? el.getAttribute("data-uuid");
-    if (uuid && !seen.has(uuid)) {
-      seen.add(uuid);
-      roots.push(uuid);
-    }
-  }
-  return roots;
-}
-
 async function getRootBlocks(): Promise<BlockEntity[]> {
   const current = await logseq.Editor.getCurrentPage();
 
@@ -119,13 +93,25 @@ async function getRootBlocks(): Promise<BlockEntity[]> {
     return block ? [block] : [];
   }
 
-  // Journals home: no current page, act on the journals rendered so far.
-  const blocks = await Promise.all(
-    collectVisibleRootBlockUuids().map((uuid) =>
-      logseq.Editor.getBlock(uuid, { includeChildren: true }),
-    ),
+  // Journals home: no current page, act on the journals it renders.
+  // shortcut: checks the 30 most recent journals only (about a month of scrolling), raise it if users scroll further.
+  const journals =
+    (await logseq.DB.datascriptQuery<[number, string][]>(
+      "[:find ?day ?uuid :where [?p :block/journal-day ?day] [?p :block/uuid ?uuid]]",
+    )) ?? [];
+  const recent = journals
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 30)
+    .map(([, uuid]) => uuid);
+  const shown = await Promise.all(
+    recent.map((uuid) => logseq.UI.queryElementById(`ls-block-${uuid}`)),
   );
-  return blocks.filter((b): b is BlockEntity => !!b);
+  const trees = await Promise.all(
+    recent
+      .filter((_, i) => shown[i])
+      .map((uuid) => logseq.Editor.getPageBlocksTree(uuid)),
+  );
+  return trees.flatMap((tree) => tree ?? []);
 }
 
 // One run at a time, else fast key presses interleave their calls; a press that

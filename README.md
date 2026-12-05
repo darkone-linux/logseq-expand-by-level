@@ -27,7 +27,7 @@ Both the top-row digits and the **numpad** work. Shortcuts also fire when **zoom
 ## Tips
 
 - **Stick to `Alt`** as your modifier. It's ergonomic (single-hand), reliable across the app, and plays well with both the digit row and the numpad. `Alt+Shift` looks tempting but is unstable on the numpad and inside zoomed blocks in some Logseq builds.
-- **Journals home page works differently.** That page lazy-loads journals as you scroll, so the plugin only acts on what's currently rendered in the DOM at the moment you press the shortcut. For deterministic behavior, open the day's journal page directly (click its title) — there the shortcut applies to the whole page.
+- **Journals home page.** That page loads journals as you scroll: the shortcut applies to the journals already shown, up to the 30 most recent. To act on an older journal, open its page (click its title).
 - **Any page, any zoom level.** Regular pages and zoomed blocks respond to the shortcut. The right sidebar is left untouched.
 
 ## Configuration
