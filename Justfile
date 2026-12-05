@@ -26,7 +26,7 @@ bump type="patch":
 	NEW=$(node -p "require('./package.json').version")
 	echo "Bumping $OLD → $NEW"
 	# New entry from the commits since the last tag, under the "# Changelog" title.
-	ENTRY=$(git-cliff --config cliff.toml --unreleased --tag "v$NEW" 2>/dev/null | sed '/./,$!d')
+	ENTRY=$(git-cliff --config cliff.toml --unreleased --tag "v$NEW" | sed '/./,$!d')
 	{ head -n 2 CHANGELOG.md; printf '%s\n\n' "$ENTRY"; tail -n +3 CHANGELOG.md; } > CHANGELOG.md.new
 	mv CHANGELOG.md.new CHANGELOG.md
 	git add package.json package-lock.json CHANGELOG.md
