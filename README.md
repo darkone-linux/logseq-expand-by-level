@@ -22,7 +22,7 @@ Press `Alt+1` to collapse everything. `Alt+2` to open the top level one step. `A
 | `Alt+7`   | Expand to depth 6, collapse deeper      |
 | `Alt+8`   | Expand to depth 7, collapse deeper      |
 
-Both the top-row digits and the **numpad** work. Shortcuts also fire when **zoomed into a block**: the zoomed block's children are then the top level, so `Alt+1` collapses them all.
+Both the top-row digits and the **numpad** work. Shortcuts also fire when **zoomed into a block**: the zoomed block is then level 1, so `Alt+1` collapses it and `Alt+2` shows its children.
 
 ## Tips
 

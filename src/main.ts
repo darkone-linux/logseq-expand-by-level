@@ -25,13 +25,9 @@ function main() {
   }
 
   // A new page: stop working on the previous one.
-  logseq.App.onRouteChanged(({ path }) => {
+  logseq.App.onRouteChanged(() => {
     latest++;
     mask(null);
-    zoomed = ZOOM_PATH.test(path);
-  });
-  logseq.Editor.getCurrentPage().then((current) => {
-    zoomed = !!current && !isPage(current);
   });
 
   logseq.onSettingsChanged(() => {
@@ -128,6 +124,23 @@ async function dropStaleViewStates(parents: Parent[]): Promise<void> {
   if (stale) await logseq.App.setStateFromStore(path, {});
 }
 
+// Logseq shows the zoomed block open whatever its saved state, unless the zoom view
+// keeps its own state for it, as a click on its arrow sets. The API writes the state
+// of the last edited view: make it the zoom view, as that click does. Not while
+// editing: the editor relies on it.
+async function editZoomView(uuid: string): Promise<void> {
+  if (await logseq.Editor.checkEditing()) return;
+  const views = await logseq.App.getStateFromStore<Record<string, number>>(
+    "ui/cached-key->container-id",
+  );
+  const view = Object.entries(views ?? {}).find(([key]) =>
+    key.includes(`"pageName" "${uuid}"`),
+  )?.[1];
+  if (view !== undefined) {
+    await logseq.App.setStateFromStore("editor/container-id", view);
+  }
+}
+
 // What the runs asked for each block. Logseq answers before it applies a change,
 // and applies an expand only once it has loaded the block: at times after a later
 // collapse, which it then undoes.
@@ -187,13 +200,8 @@ function mask(selector: string | null): void {
   });
 }
 
-// Zoomed into a block, its children are the top level but sit in its container.
-const ZOOM_PATH =
-  /^\/page\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-let zoomed = false;
-
 const levelMask = (level: number) =>
-  `#main-content-container ${".block-children-container ".repeat(level + (zoomed ? 1 : 0)).trim()}`;
+  `#main-content-container ${".block-children-container ".repeat(level).trim()}`;
 
 const blocksMask = (nodes: Parent[]) =>
   nodes
@@ -261,11 +269,11 @@ async function getRootBlocks(): Promise<BlockEntity[]> {
     if (isPage(current)) {
       return (await logseq.Editor.getPageBlocksTree(current.name)) ?? [];
     }
-    // Zoomed into a block: its children are the top level. Collapsing the zoomed
-    // block itself through the API breaks Logseq's zoom view.
-    return childrenOf(
-      await logseq.Editor.getBlock(current.uuid, { includeChildren: true }),
-    );
+    // Zoomed into a block: it is the top level, shown as level 1.
+    const zoomed = await logseq.Editor.getBlock(current.uuid, {
+      includeChildren: true,
+    });
+    return zoomed ? [zoomed] : [];
   }
 
   // Journals home: no current page, act on the journals it renders.
@@ -309,9 +317,8 @@ async function setBlocksVisibility(
     const collapseDepth = level - 1;
     const current = await logseq.Editor.getCurrentPage();
     const home = !current;
-    // The press masked for the view it knew: correct it if this is a zoom.
-    zoomed = !!current && !isPage(current);
-    if (ticket === latest) mask(levelMask(level));
+    const zoom = current && !isPage(current) ? current.uuid : null;
+    if (zoom) await editZoomView(zoom);
     const seen = new Set<string>();
     const read = async (ids: Set<string>) =>
       collectParents((await getRootBlocks()).filter((b) => ids.has(b.uuid)));
@@ -326,6 +333,9 @@ async function setBlocksVisibility(
         read(ids),
       );
       await dropStaleViewStates(batch);
+      // The zoom view may not show the zoomed block's saved state: always set it.
+      const top = batch.find((n) => n.uuid === zoom);
+      if (top) top.collapsed = collapseDepth > 0;
       await collapseShown(batch, collapseDepth, ticket, {
         patience: 150,
         every: 50,
