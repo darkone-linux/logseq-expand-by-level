@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.1.0 (2026-12-06)
+
+### Fixes
+
+- **deps**: Update to vite 8 and typescript 7, patch vulnerable transitive deps
+- Never touch other pages' blocks when the current page is empty
+- Fall back to alt when the modifier setting is empty
+- **release**: Show git-cliff errors in just bump
+- Collapse level by level, once each block is rendered
+- Make the shortcuts work on the journals home
+- Reliable, flicker-free levels on long pages, journals home and zooms
+- Count the zoomed block as level 1
+- **build**: Drop the deprecated sourcemap-codec and the Vite config loader warning
+
+### Changes
+
+- Only touch blocks that are visible and have children
+- Drop duplicate and wrong block selectors
+- Drop checks on values that are always arrays
+
+### Documentation
+
+- Match the README to what the shortcuts do
+- Describe just release in the Publishing steps
+
 ## 1.0.1 (2026-12-05)
 
 ### Features
